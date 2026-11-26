@@ -9,6 +9,7 @@ where
 
 import Control.Monad
 import Data.Map qualified as M
+import Futhark.CodeGen.Backends.MulticoreC.Boilerplate (addTimingFields)
 import Futhark.CodeGen.ImpCode.Multicore qualified as Imp
 import Futhark.CodeGen.ImpGen
 import Futhark.CodeGen.ImpGen.Multicore.Base
@@ -49,6 +50,28 @@ parallelCopy pt destloc srcloc = do
       emit $ Imp.Read tmp srcmem srcidx pt srcspace Imp.Nonvolatile
       emit $ Imp.Write destmem destidx pt destspace Imp.Nonvolatile $ Imp.var tmp pt
 
+-- parallelLmadCopy :: CopyCompiler MCMem HostEnv Imp.Multicore
+-- -- parallelLmadCopy pt destloc srcloc = do
+-- parallelLmadCopy t dstloc srcloc = do
+--   let dstmem = memLocName dstloc
+--       srcmem = memLocName srcloc
+--       dstlmad = memLocLMAD dstloc
+--       srclmad = memLocLMAD srcloc
+--   srcspace <- entryMemSpace <$> lookupMemory srcmem
+--   dstspace <- entryMemSpace <$> lookupMemory dstmem
+--   withProvenance . emit $
+--     Imp.Copy
+--       t
+--       (elements <$> LMAD.shape dstlmad)
+--       (dstmem, dstspace)
+--       ( LMAD.offset $ elements <$> dstlmad,
+--         map LMAD.ldStride $ LMAD.dims $ elements <$> dstlmad
+--       )
+--       (srcmem, srcspace)
+--       ( LMAD.offset $ elements <$> srclmad,
+--         map LMAD.ldStride $ LMAD.dims $ elements <$> srclmad
+--       )
+
 topLevelOps, inThreadOps :: Operations MCMem HostEnv Imp.Multicore
 inThreadOps =
   (defaultOperations opCompiler)
@@ -57,7 +80,7 @@ inThreadOps =
 topLevelOps =
   (defaultOperations opCompiler)
     { opsExpCompiler = compileMCExp,
-      opsCopyCompiler = parallelCopy
+      opsCopyCompiler = lmadCopy
     }
 
 updateAcc :: Safety -> VName -> [SubExp] -> [SubExp] -> MulticoreGen ()
