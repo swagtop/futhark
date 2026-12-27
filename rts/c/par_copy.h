@@ -107,7 +107,7 @@ static void par_transpose_##NAME(                                    \
   int64_t rb, int64_t re, int64_t cb, int64_t ce                     \
 );                                                                   \
                                                                      \
-static int segop_par_transpose_##NAME##_recursive_nested_parloop(    \
+static int segop_par_transpose_##NAME##_nested_parloop(              \
   void *args,                                                        \
   int64_t start,                                                     \
   int64_t end,                                                       \
@@ -132,12 +132,13 @@ static int segop_par_transpose_##NAME##_recursive_nested_parloop(    \
                                                                      \
   for (int64_t i = start; i < end; i++) {                            \
     if (c <= r) {                                                    \
+      int64_t fourth = r/4;                                          \
       switch (i) {                                                   \
         case 0:                                                      \
           par_transpose_##NAME(                                      \
             ctx, task_time, task_iter,                               \
             dst, dst_row_stride, src, src_row_stride,                \
-            rb, rb + r/2, cb, ce                                     \
+            rb, rb + fourth, cb, ce                                  \
           );                                                         \
           break;                                                     \
                                                                      \
@@ -145,19 +146,35 @@ static int segop_par_transpose_##NAME##_recursive_nested_parloop(    \
           par_transpose_##NAME(                                      \
             ctx, task_time, task_iter,                               \
             dst, dst_row_stride, src, src_row_stride,                \
-            rb + r/2, re, cb, ce);                                   \
+            rb + fourth, rb + 2*fourth, cb, ce);                     \
+          break;                                                     \
+                                                                     \
+        case 2:                                                      \
+          par_transpose_##NAME(                                      \
+            ctx, task_time, task_iter,                               \
+            dst, dst_row_stride, src, src_row_stride,                \
+            rb + 2*fourth, rb + 3*fourth, cb, ce                     \
+          );                                                         \
+          break;                                                     \
+                                                                     \
+        case 3:                                                      \
+          par_transpose_##NAME(                                      \
+            ctx, task_time, task_iter,                               \
+            dst, dst_row_stride, src, src_row_stride,                \
+            rb + 3*fourth, re, cb, ce);                              \
           break;                                                     \
                                                                      \
         default:                                                     \
           return 1;                                                  \
       }                                                              \
     } else {                                                         \
+      int64_t fourth = c/4;                                          \
       switch (i) {                                                   \
         case 0:                                                      \
           par_transpose_##NAME(                                      \
             ctx, task_time, task_iter,                               \
             dst, dst_row_stride, src, src_row_stride,                \
-            rb, re, cb, cb + c/2                                     \
+            rb, re, cb, cb + fourth                                  \
           );                                                         \
           break;                                                     \
                                                                      \
@@ -165,7 +182,23 @@ static int segop_par_transpose_##NAME##_recursive_nested_parloop(    \
           par_transpose_##NAME(                                      \
             ctx, task_time, task_iter,                               \
             dst, dst_row_stride, src, src_row_stride,                \
-            rb, re, cb + c/2, ce                                     \
+            rb, re, cb + fourth, cb + 2*fourth                       \
+          );                                                         \
+          break;                                                     \
+                                                                     \
+        case 2:                                                      \
+          par_transpose_##NAME(                                      \
+            ctx, task_time, task_iter,                               \
+            dst, dst_row_stride, src, src_row_stride,                \
+            rb, re, cb + 2*fourth, cb + 3*fourth                     \
+          );                                                         \
+          break;                                                     \
+                                                                     \
+        case 3:                                                      \
+          par_transpose_##NAME(                                      \
+            ctx, task_time, task_iter,                               \
+            dst, dst_row_stride, src, src_row_stride,                \
+            rb, re, cb + 3*fourth, ce                                \
           );                                                         \
           break;                                                     \
                                                                      \
@@ -178,7 +211,7 @@ static int segop_par_transpose_##NAME##_recursive_nested_parloop(    \
   return 0;                                                          \
 }                                                                    \
                                                                      \
-static int segop_par_transpose_##NAME##_recursive_nested(            \
+static int segop_par_transpose_##NAME##_nested(                      \
   void *args,                                                        \
   int64_t iterations,                                                \
   int tid,                                                           \
@@ -190,16 +223,16 @@ static int segop_par_transpose_##NAME##_recursive_nested(            \
                                                                      \
   struct scheduler_parloop task = (struct scheduler_parloop) {       \
     .args = args,                                                    \
-    .fn = segop_par_transpose_##NAME##_recursive_nested_parloop,     \
+    .fn = segop_par_transpose_##NAME##_nested_parloop,               \
     .iterations = iterations,                                        \
     .info = info,                                                    \
-    .name = "segop_par_transpose_##NAME##_recursive_nested_parloop", \
+    .name = "segop_par_transpose_##NAME##_nested_parloop",           \
   };                                                                 \
                                                                      \
   return scheduler_execute_task(&ctx->scheduler, &task);             \
 }                                                                    \
                                                                      \
-static int segop_par_transpose_##NAME##_recursive_top_parloop(       \
+static int segop_par_transpose_##NAME##_top_parloop(                 \
   void *args,                                                        \
   int64_t start,                                                     \
   int64_t end,                                                       \
@@ -221,37 +254,65 @@ static int segop_par_transpose_##NAME##_recursive_top_parloop(       \
                                                                      \
   for (int64_t i = start; i < end; i++) {                            \
     if (c <= r) {                                                    \
+      int64_t fourth = r/4;                                          \
       switch (i) {                                                   \
         case 0:                                                      \
           transpose_##NAME(                                          \
             dst, dst_row_stride, src, src_row_stride,                \
-            rb, rb + r/2, cb, ce                                     \
+            rb, rb + fourth, cb, ce                                  \
           );                                                         \
           break;                                                     \
                                                                      \
         case 1:                                                      \
           transpose_##NAME(                                          \
             dst, dst_row_stride, src, src_row_stride,                \
-            rb + r/2, re, cb, ce                                     \
+            rb + fourth, rb + 2*fourth, cb, ce);                     \
+          break;                                                     \
+                                                                     \
+        case 2:                                                      \
+          transpose_##NAME(                                          \
+            dst, dst_row_stride, src, src_row_stride,                \
+            rb + 2*fourth, rb + 3*fourth, cb, ce                     \
           );                                                         \
+          break;                                                     \
+                                                                     \
+        case 3:                                                      \
+          transpose_##NAME(                                          \
+            dst, dst_row_stride, src, src_row_stride,                \
+            rb + 3*fourth, re, cb, ce);                              \
           break;                                                     \
                                                                      \
         default:                                                     \
           return 1;                                                  \
       }                                                              \
     } else {                                                         \
+      int64_t fourth = c/4;                                          \
       switch (i) {                                                   \
         case 0:                                                      \
           transpose_##NAME(                                          \
             dst, dst_row_stride, src, src_row_stride,                \
-            rb, re, cb, cb + c/2                                     \
+            rb, re, cb, cb + fourth                                  \
           );                                                         \
           break;                                                     \
                                                                      \
         case 1:                                                      \
           transpose_##NAME(                                          \
             dst, dst_row_stride, src, src_row_stride,                \
-            rb, re, cb + c/2, ce                                     \
+            rb, re, cb + fourth, cb + 2*fourth                       \
+          );                                                         \
+          break;                                                     \
+                                                                     \
+        case 2:                                                      \
+          transpose_##NAME(                                          \
+            dst, dst_row_stride, src, src_row_stride,                \
+            rb, re, cb + 2*fourth, cb + 3*fourth                     \
+          );                                                         \
+          break;                                                     \
+                                                                     \
+        case 3:                                                      \
+          transpose_##NAME(                                          \
+            dst, dst_row_stride, src, src_row_stride,                \
+            rb, re, cb + 3*fourth, ce                                \
           );                                                         \
           break;                                                     \
                                                                      \
@@ -264,7 +325,7 @@ static int segop_par_transpose_##NAME##_recursive_top_parloop(       \
   return 0;                                                          \
 }                                                                    \
                                                                      \
-static int segop_par_transpose_##NAME##_recursive_top(               \
+static int segop_par_transpose_##NAME##_top(                         \
   void *args,                                                        \
   int64_t iterations,                                                \
   int tid,                                                           \
@@ -276,59 +337,10 @@ static int segop_par_transpose_##NAME##_recursive_top(               \
                                                                      \
   struct scheduler_parloop task = (struct scheduler_parloop) {       \
     .args = args,                                                    \
-    .fn = segop_par_transpose_##NAME##_recursive_top_parloop,        \
+    .fn = segop_par_transpose_##NAME##_top_parloop,                  \
     .iterations = iterations,                                        \
     .info = info,                                                    \
-    .name = "segop_par_transpose_##NAME##_recursive_top_parloop",    \
-  };                                                                 \
-                                                                     \
-  return scheduler_execute_task(&ctx->scheduler, &task);             \
-}                                                                    \
-                                                                     \
-static int segop_par_transpose_##NAME##_copying_top_parloop(         \
-  void *args,                                                        \
-  int64_t start,                                                     \
-  int64_t end,                                                       \
-  int subtask_id,                                                    \
-  int tid                                                            \
-) {                                                                  \
-  struct segop_par_transpose_##NAME##_args cast_args =               \
-    *(struct segop_par_transpose_##NAME##_args*)args;                \
-  ELEM_TYPE *dst = cast_args.dst;                                    \
-  int64_t dst_row_stride = cast_args.dst_row_stride;                 \
-  ELEM_TYPE *src = cast_args.src;                                    \
-  int64_t src_row_stride = cast_args.src_row_stride;                 \
-  int64_t rb = cast_args.rb;                                         \
-  int64_t re = cast_args.re;                                         \
-  int64_t cb = cast_args.cb;                                         \
-  int64_t ce = cast_args.ce;                                         \
-                                                                     \
-  for (int64_t j = start; j < end; j++) {                            \
-    for (int64_t i = rb; i < re; i++) {                              \
-      dst[(cb + j) * dst_row_stride + i] =                           \
-        src[i * src_row_stride + (cb + j)];                          \
-    }                                                                \
-  }                                                                  \
-                                                                     \
-  return 0;                                                          \
-}                                                                    \
-                                                                     \
-static int segop_par_transpose_##NAME##_copying_top(                 \
-  void *args,                                                        \
-  int64_t iterations,                                                \
-  int tid,                                                           \
-  struct scheduler_info info                                         \
-) {                                                                  \
-  struct segop_par_transpose_##NAME##_args cast_args =               \
-    *(struct segop_par_transpose_##NAME##_args*)args;                \
-  struct futhark_context *ctx = cast_args.ctx;                       \
-                                                                     \
-  struct scheduler_parloop task = (struct scheduler_parloop) {       \
-    .args = args,                                                    \
-    .fn = segop_par_transpose_##NAME##_copying_top_parloop,          \
-    .iterations = iterations,                                        \
-    .info = info,                                                    \
-    .name = "segop_par_transpose_##NAME##_copying_top_parloop",      \
+    .name = "segop_par_transpose_##NAME##_top_parloop",              \
   };                                                                 \
                                                                      \
   return scheduler_execute_task(&ctx->scheduler, &task);             \
@@ -343,44 +355,35 @@ static void par_transpose_##NAME(                                    \
 ) {                                                                  \
   int64_t r = re - rb;                                               \
   int64_t c = ce - cb;                                               \
-  struct segop_par_transpose_##NAME##_args task_args =               \
-  (struct segop_par_transpose_##NAME##_args) {                       \
-    .ctx = ctx,                                                      \
-    .task_time = task_time,                                          \
-    .task_iter = task_iter,                                          \
-    .dst = dst,                                                      \
-    .dst_row_stride = dst_row_stride,                                \
-    .src = src,                                                      \
-    .src_row_stride = src_row_stride,                                \
-    .rb = rb,                                                        \
-    .re = re,                                                        \
-    .cb = cb,                                                        \
-    .ce = ce,                                                        \
-  };                                                                 \
                                                                      \
-  if (r > 512 || c > 256) {                                          \
-    struct scheduler_segop task = (struct scheduler_segop) {         \
-      .args = &task_args,                                            \
-      .top_level_fn = segop_par_transpose_##NAME##_recursive_top,    \
-      .nested_fn = segop_par_transpose_##NAME##_recursive_nested,    \
-      .name = "segop_par_transpose_##NAME##_recursive",              \
-      .iterations = 2,                                               \
-      .task_time = task_time,                                        \
-      .task_iter = task_iter,                                        \
-      .sched = DYNAMIC,                                              \
-    };                                                               \
-                                                                     \
-    int task_err = scheduler_prepare_task(                           \
-      &ctx->scheduler,                                               \
-      &task                                                          \
-    );                                                               \
+  if (r <= 256 && c <= 128) {                                        \
+    for (int64_t j = cb; j < ce; j++) {                              \
+      for (int64_t i = rb; i < re; i++) {                            \
+        dst[j * dst_row_stride + i] = src[i * src_row_stride + j];   \
+      }                                                              \
+    }                                                                \
   } else {                                                           \
+    struct segop_par_transpose_##NAME##_args task_args =             \
+      (struct segop_par_transpose_##NAME##_args) {                   \
+        .ctx = ctx,                                                  \
+        .task_time = task_time,                                      \
+        .task_iter = task_iter,                                      \
+        .dst = dst,                                                  \
+        .dst_row_stride = dst_row_stride,                            \
+        .src = src,                                                  \
+        .src_row_stride = src_row_stride,                            \
+        .rb = rb,                                                    \
+        .re = re,                                                    \
+        .cb = cb,                                                    \
+        .ce = ce,                                                    \
+      };                                                             \
+                                                                     \
     struct scheduler_segop task = (struct scheduler_segop) {         \
       .args = &task_args,                                            \
-      .top_level_fn = segop_par_transpose_##NAME##_copying_top,      \
-      .nested_fn = NULL,                                             \
-      .name = "segop_par_transpose_##NAME##_copying",                \
-      .iterations = c,                                               \
+      .top_level_fn = segop_par_transpose_##NAME##_top,              \
+      .nested_fn = segop_par_transpose_##NAME##_nested,              \
+      .name = "segop_par_transpose_##NAME",                          \
+      .iterations = 4,                                               \
       .task_time = task_time,                                        \
       .task_iter = task_iter,                                        \
       .sched = DYNAMIC,                                              \
